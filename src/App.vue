@@ -3,5 +3,5 @@
 </script>
 
 <template>
-  <RouterView />
+  <RouterView :key="$route.params.id" />
 </template>

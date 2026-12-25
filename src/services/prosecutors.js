@@ -90,6 +90,17 @@ export function generateSeatId(state, countyOrRegion) {
   return `${state.toLowerCase()}-${normalizedCounty}`;
 }
 
+export function seatIdFor(prosecutor) {
+  return prosecutor.seat_id || generateSeatId(prosecutor.state, prosecutor.county_or_region);
+}
+
+// A missing field in a legacy record is different from an explicit null.
+export function officeholderStatus({ is_current }) {
+  if (is_current === true) return "Current";
+  if (is_current === false || is_current === null) return "Previous";
+  return "";
+}
+
 /**
  * Fetch all prosecutors for a given seat (current and previous)
  * @param {string} seatId - The seat identifier (state-county_region)
@@ -115,7 +126,7 @@ export async function fetchProsecutorsBySeatId(seatId) {
                prosecutor.last_verified_at > result.current.last_verified_at))) {
             result.current = prosecutor;
           }
-        } else {
+        } else if (officeholderStatus(prosecutor) === "Previous") {
           result.previous.push(prosecutor);
         }
       }
@@ -136,10 +147,7 @@ export async function fetchProsecutorsBySeatId(seatId) {
   
   // Fallback to local data
   const localData = await fetchFromLocalData();
-  const seatProsecutors = localData.filter(p => {
-    const pSeatId = p.seat_id || generateSeatId(p.state, p.county_or_region);
-    return pSeatId === seatId;
-  });
+  const seatProsecutors = localData.filter(p => seatIdFor(p) === seatId);
   
   for (const prosecutor of seatProsecutors) {
     if (prosecutor.is_current === true) {
@@ -148,7 +156,7 @@ export async function fetchProsecutorsBySeatId(seatId) {
            prosecutor.last_verified_at > result.current.last_verified_at))) {
         result.current = prosecutor;
       }
-    } else {
+    } else if (officeholderStatus(prosecutor) === "Previous") {
       result.previous.push(prosecutor);
     }
   }
@@ -173,7 +181,7 @@ export async function fetchCurrentAndPreviousForProsecutor(prosecutorId) {
   if (!prosecutor) return { current: null, previous: [] };
   
   // Generate seat_id if not present
-  const seatId = prosecutor.seat_id || generateSeatId(prosecutor.state, prosecutor.county_or_region);
+  const seatId = seatIdFor(prosecutor);
   if (!seatId) return { current: prosecutor, previous: [] };
   
   // Fetch all prosecutors for this seat
