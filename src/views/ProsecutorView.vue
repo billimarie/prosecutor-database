@@ -1,7 +1,11 @@
 <script setup>
 import { onMounted, ref, computed } from "vue";
 import { RouterLink } from "vue-router";
-import { fetchProsecutorById, fetchCurrentAndPreviousForProsecutor } from "../services/prosecutors";
+import {
+  fetchProsecutorById,
+  fetchCurrentAndPreviousForProsecutor,
+  officeholderStatus,
+} from "../services/prosecutors";
 import AppFooter from "../components/AppFooter.vue";
 import TrendsChart from "../components/TrendsChart.vue";
 import trendsData from "../data/incarcerationTrends.json";
@@ -20,6 +24,9 @@ const loading = ref(true);
 const prosecutor = ref(null);
 const seatData = ref(null);
 const error = ref(null);
+const previous = computed(() =>
+  seatData.value?.previous.filter(p => p.id !== props.id) ?? []
+);
 
 // Computed property to check if relevant cases exist
 const hasRelevantCases = computed(() => {
@@ -107,6 +114,9 @@ onMounted(async () => {
           </span>
         </div>
         <p class="profile-meta">{{ prosecutor.role }} · {{ prosecutor.office }}</p>
+        <p v-if="officeholderStatus(prosecutor)" class="profile-meta">
+          {{ officeholderStatus(prosecutor) }} officeholder
+        </p>
       </header>
 
       <section class="profile-section">
@@ -196,17 +206,25 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- Previous Prosecutors Section -->
-      <section v-if="seatData && seatData.previous.length > 0" class="profile-section">
+      <section v-if="seatData?.current && seatData.current.id !== props.id" class="profile-section">
+        <h2>Current Prosecutor</h2>
+        <RouterLink :to="{ name: 'prosecutor', params: { id: seatData.current.id } }">
+          {{ seatData.current.name }}
+        </RouterLink>
+      </section>
+
+      <section v-if="previous.length" class="profile-section">
         <h2>Previous Prosecutors</h2>
         <div class="previous-prosecutors-list">
           <div
-            v-for="(prev, index) in seatData.previous"
-            :key="index"
+            v-for="prev in previous"
+            :key="prev.id"
             class="previous-prosecutor-card"
           >
             <div class="prev-prosecutor-header">
-              <h3 class="prev-prosecutor-name">{{ prev.name }}</h3>
+              <h3 class="prev-prosecutor-name">
+                <RouterLink :to="{ name: 'prosecutor', params: { id: prev.id } }">{{ prev.name }}</RouterLink>
+              </h3>
               <span v-if="prev.end_date" class="prev-prosecutor-end-date">{{ formatDate(prev.end_date) }}</span>
             </div>
             <p class="prev-prosecutor-meta">{{ prev.office }} · {{ prev.jurisdiction }}</p>

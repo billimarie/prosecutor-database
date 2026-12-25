@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, ref, computed } from "vue";
 import { RouterLink } from "vue-router";
-import { fetchProsecutors } from "../services/prosecutors";
+import { fetchProsecutors, officeholderStatus, seatIdFor } from "../services/prosecutors";
 import AppFooter from "../components/AppFooter.vue";
 import { getOutlierStatus } from "../utils/outlier";
 
@@ -10,6 +10,8 @@ const prosecutors = ref([]);
 
 // --- filter state ---
 const search     = ref("");
+const selectedSeat = ref("");
+const selectedStatus = ref("");
 const selectedRoles = ref([]);
 const selectedStates = ref([]);
 const selectedParties = ref([]);
@@ -40,9 +42,22 @@ onMounted(async () => {
   loading.value = false;
 });
 
+const offices = computed(() => {
+  const seats = new Map();
+  for (const p of prosecutors.value) {
+    const id = seatIdFor(p);
+    if (!id || seats.has(id)) continue;
+    const label = [p.state, p.county_or_region || p.jurisdiction, p.office].filter(Boolean).join(" · ");
+    seats.set(id, label || id);
+  }
+  return [...seats].sort((a, b) => a[1].localeCompare(b[1]));
+});
+
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   return prosecutors.value.filter(p => {
+    if (selectedSeat.value && seatIdFor(p) !== selectedSeat.value) return false;
+    if (selectedStatus.value && officeholderStatus(p) !== selectedStatus.value) return false;
     const role = p.role || p.office || "";
     const party = p.political_party || p.party || "";
     const race = p.race_ethnicity || p.race || p.ethnicity || "";
@@ -66,6 +81,8 @@ const filtered = computed(() => {
 
 function resetFilters() {
   search.value = "";
+  selectedSeat.value = "";
+  selectedStatus.value = "";
   selectedRoles.value = [];
   selectedStates.value = [];
   selectedParties.value = [];
@@ -147,6 +164,19 @@ function outlierLabel(prosecutor) {
 
       <aside id="filter-panel" v-show="filtersOpen" class="filter-panel" aria-label="Filters">
         <div class="filter-panel-head"><button type="button" @click="resetFilters">Clear all</button></div>
+        <div class="filter-section office-filters">
+          <label for="seat">Office</label>
+          <select id="seat" v-model="selectedSeat">
+            <option value="">All offices</option>
+            <option v-for="[id, label] in offices" :key="id" :value="id">{{ label }}</option>
+          </select>
+          <label for="status">Officeholder status</label>
+          <select id="status" v-model="selectedStatus">
+            <option value="">All records</option>
+            <option>Current</option>
+            <option>Previous</option>
+          </select>
+        </div>
         <section class="filter-section">
           <button type="button" class="filter-section-title" @click="toggleSection('role')" :aria-expanded="openSections.role">Role <span aria-hidden="true">{{ openSections.role ? "v" : ">" }}</span></button>
           <div v-show="openSections.role" class="filter-options"><label v-for="role in roleOptions" :key="role" class="check-option"><input v-model="selectedRoles" type="checkbox" :value="role"><span>{{ role }}</span></label></div>
@@ -194,6 +224,7 @@ function outlierLabel(prosecutor) {
           <div class="card-top">
             <div class="card-badges">
               <span :class="['badge', badgeClass(p.role)]">{{ p.role || "Unknown" }}</span>
+              <span v-if="officeholderStatus(p)" class="badge">{{ officeholderStatus(p) }}</span>
               <span v-if="outlierLabel(p)" :class="['badge', outlierClass(p)]">
                 {{ outlierLabel(p) }}
               </span>
@@ -394,10 +425,10 @@ function outlierLabel(prosecutor) {
 .filter-reset:hover { color: var(--amber); border-color: var(--amber); }
 .filter-panel {
   box-sizing: border-box;
-  left: 58rem;
+  right: max(2rem, (100% - 1200px) / 2);
   margin: 0;
   position: absolute;
-  top: calc(100% - 2rem);
+  top: 100%;
   width: 280px;
   background: #f9f9f7;
   border: 1px solid #d7d7d2;
@@ -406,6 +437,14 @@ function outlierLabel(prosecutor) {
   max-height: min(72vh, 620px);
   overflow-y: auto;
   padding: 0 1.5rem;
+}
+.office-filters {
+  display: grid;
+  gap: 0.5rem;
+}
+.office-filters select {
+  min-width: 0;
+  padding: 0.4rem;
 }
 .filter-panel-head {
   align-items: center;
@@ -513,6 +552,7 @@ function outlierLabel(prosecutor) {
 }
 .card-badges {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 .badge {
@@ -606,6 +646,6 @@ function outlierLabel(prosecutor) {
   .filter-bar { padding: 0.75rem 1rem; }
   .db-main    { padding: 1rem; }
   .card-grid  { grid-template-columns: 1fr; }
-  .filter-panel { left: 0.75rem; max-width: calc(100vw - 1.5rem); padding: 0 1rem; }
+  .filter-panel { right: 0.75rem; max-width: calc(100vw - 1.5rem); padding: 0 1rem; }
 }
 </style>
